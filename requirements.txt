@@ -1,0 +1,23 @@
+
+# Data manipulation
+pandas
+numpy
+scipy
+pyarrow
+
+# Visualization
+matplotlib
+seaborn
+
+# Machine Learning
+scikit-learn
+joblib
+
+# Jupyter
+jupyter
+ipykernel
+
+# Dataset loading
+datasets
+huggingface_hub
+kaggle
