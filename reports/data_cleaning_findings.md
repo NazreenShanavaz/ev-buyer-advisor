@@ -289,3 +289,18 @@ A final validation was performed after consolidating duplicate VIN records.
 The validation confirms that each vehicle in the prepared dataset is represented by a single VIN record.
 
 Median aggregation was used for asking price and mileage when multiple advertisements existed for the same VIN.
+
+### Suspicious Price Record Exclusion
+
+One listing was excluded from the modelling dataset after manual investigation.
+
+- **Vehicle:** 2024 Tesla Model Y
+- **VIN:** 7SAYGDED4RF053836
+- **Listed price:** $3,300
+- **MSRP:** $50,630
+- **Mileage:** 34,861 miles
+- **Seller:** IMS Demo Account
+
+**Reason for exclusion:** The listed price was considered unreliable and potentially not representative of the vehicle's actual asking price. The seller was identified as an IMS Demo Account, and the price was unusually low relative to the vehicle's MSRP and age.
+
+The record was preserved separately for audit purposes and excluded from model training.
