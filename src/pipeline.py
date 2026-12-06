@@ -2,6 +2,8 @@
 from pathlib import Path
 import joblib
 import pandas as pd
+from .llm_extract import extract_vehicle_details
+from .explain import explain_price, generate_buyer_explanation
 
 
 # Project paths
@@ -112,4 +114,197 @@ def predict_valuation(vehicle_data):
         "calibration_margin": margin,
         "lower_bound": lower_bound,
         "upper_bound": upper_bound
+    }
+def predict_from_listing(listing_text):
+    """
+    Extract vehicle details from listing text
+    and return the predicted valuation.
+    """
+
+    # Extract vehicle information using the local LLM
+    vehicle_data = extract_vehicle_details(listing_text)
+
+    # Predict price and conformal interval
+    valuation = predict_valuation(vehicle_data)
+
+    return {
+        "vehicle_details": vehicle_data,
+        **valuation
+    }
+
+
+def evaluate_listing(vehicle_data, asking_price):
+    """
+    Compare seller asking price against the predicted
+    price and Group Conformal prediction interval.
+    """
+
+    valuation = predict_valuation(vehicle_data)
+
+    lower_bound = valuation["lower_bound"]
+    upper_bound = valuation["upper_bound"]
+
+    if asking_price < lower_bound:
+        verdict = "Potential Deal"
+        message = "The asking price is below the estimated prediction interval."
+
+    elif asking_price <= upper_bound:
+        verdict = "Fair Price"
+        message = "The asking price falls within the estimated prediction interval."
+
+    else:
+        verdict = "Overpriced"
+        message = "The asking price is above the estimated prediction interval."
+
+    price_difference = asking_price - valuation["predicted_price"]
+
+    return {
+        **valuation,
+        "asking_price": float(asking_price),
+        "price_difference": float(price_difference),
+        "verdict": verdict,
+        "message": message
+    }
+
+def evaluate_listing_text(listing_text):
+    vehicle_data = extract_vehicle_details(listing_text)
+
+    asking_price = vehicle_data.get("asking_price_usd")
+
+    if asking_price is None:
+        raise ValueError(
+            "Asking price not found. Please include the listing price."
+        )
+
+    evaluation = evaluate_listing(vehicle_data, asking_price)
+
+    explanation = explain_listing(vehicle_data)
+
+    return {
+        "vehicle_details": vehicle_data,
+        **evaluation,
+        "explanation": explanation
+    }
+
+def explain_listing(vehicle_data):
+    shap_result = explain_price(vehicle_data)
+
+    buyer_explanation = generate_buyer_explanation(
+        shap_result["grouped_contributions"]
+    )
+
+    return {
+        "predicted_price": shap_result["predicted_price"],
+        "base_value": shap_result["base_value"],
+        "contributions": shap_result["contributions"],
+        "grouped_contributions": shap_result["grouped_contributions"],
+        "buyer_explanation": buyer_explanation
+    }
+
+
+def generate_negotiation_strategy(evaluation_result):
+
+    verdict = evaluation_result["verdict"]
+
+    asking_price = evaluation_result["asking_price"]
+    predicted_price = evaluation_result["predicted_price"]
+
+    lower_bound = evaluation_result["lower_bound"]
+    upper_bound = evaluation_result["upper_bound"]
+
+    if verdict == "Potential Deal":
+        strategy = (
+            "The asking price is below the estimated prediction "
+            "interval. This may represent an attractive opportunity. "
+            "Verify battery health, accident history, service records "
+            "and vehicle condition before making a decision."
+        )
+
+    elif verdict == "Fair Price":
+        strategy = (
+            "The asking price falls within the estimated prediction "
+            "interval. Consider negotiating based on inspection "
+            "findings, maintenance requirements and vehicle history."
+        )
+
+    else:
+        strategy = (
+            "The asking price exceeds the estimated prediction "
+            "interval. Use the valuation results as a starting point "
+            "for discussing a lower price with the seller."
+        )
+
+    return {
+        "strategy": strategy,
+        "asking_price": asking_price,
+        "predicted_price": predicted_price,
+        "lower_bound": lower_bound,
+        "upper_bound": upper_bound,
+        "verdict": verdict
+    }
+
+
+
+def generate_what_if_analysis(vehicle_data):
+
+    # Original vehicle valuation
+    base_result = predict_valuation(vehicle_data)
+    base_price = base_result["predicted_price"]
+
+    scenarios = []
+
+    # Define the four scenarios
+    scenario_configs = [
+        {
+            "name": "10,000 fewer miles",
+            "changes": {"mileage_miles": max(
+                0, vehicle_data["mileage_miles"] - 10000
+            )}
+        },
+        {
+            "name": "10,000 additional miles",
+            "changes": {
+                "mileage_miles": vehicle_data["mileage_miles"] + 10000
+            }
+        },
+        {
+            "name": "20,000 additional miles",
+            "changes": {
+                "mileage_miles": vehicle_data["mileage_miles"] + 20000
+            }
+        },
+        {
+            "name": "One year newer",
+            "changes": {"year": vehicle_data["year"] + 1}
+        }
+    ]
+
+    # Evaluate each scenario
+    for config in scenario_configs:
+
+        scenario_vehicle = vehicle_data.copy()
+        scenario_vehicle.update(config["changes"])
+
+        result = predict_valuation(scenario_vehicle)
+
+        scenario_price = result["predicted_price"]
+        price_change = scenario_price - base_price
+
+        scenarios.append({
+            "scenario": config["name"],
+            "predicted_price": scenario_price,
+            "price_change": price_change,
+            "lower_bound": result["lower_bound"],
+            "upper_bound": result["upper_bound"]
+        })
+
+    return {
+        "original_price": base_price,
+        "scenarios": scenarios,
+        "note": (
+            "Each scenario changes one vehicle feature while "
+            "keeping all other details constant. These are "
+            "model-based estimates, not guaranteed market "
+            "price changes."
+        )
     }
