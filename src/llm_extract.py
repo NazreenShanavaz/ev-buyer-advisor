@@ -169,9 +169,11 @@ Listing:
 
         if re.search(r"\bSEL\b", listing_text, re.IGNORECASE):
             extracted_data["trim_clean"] = "SEL"
-    # Fallback for missing Tesla Model 3 body type
-    if not extracted_data.get("body_type"):
-        if make == "tesla" and extracted_data.get("model", "").lower() == "model 3":
+    # Correct Tesla Model 3 body type
+    if (
+            str(extracted_data.get("make") or "").strip().lower() == "tesla"
+            and str(extracted_data.get("model") or "").strip().lower() == "model 3"
+        ):
             extracted_data["body_type"] = "Sedan"
 
     # Remove invalid trim descriptions

@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import streamlit as st
-
+import pandas as pd
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
@@ -468,6 +468,142 @@ def render_report(result: dict, listing_text: str):
     if explanation.get("buyer_explanation") is not None:
         base, rows = build_driver_rows(explanation, predicted)
         st.markdown(drivers_html(base, rows, predicted), unsafe_allow_html=True)
+
+    # Similar historical EV listings
+    similar = result.get("similar_cars") or {}
+
+    st.write("")
+    st.markdown(
+        section_head(
+            "car",
+            "Similar EV Listings",
+            "Comparable vehicles from our historical dataset — not live listings."
+        ),
+        unsafe_allow_html=True
+    )
+
+    listings = similar.get("listings", [])
+
+    if listings:
+        st.caption(
+            f"{similar['count']} comparable vehicles found"
+        )
+
+        metric1, metric2, metric3 = st.columns(3)
+
+        metric1.metric(
+            "Median historical price",
+            usd(similar["median_price"])
+        )
+
+        metric2.metric(
+            "Lowest price",
+            usd(similar["lowest_price"])
+        )
+
+        metric3.metric(
+            "Highest price",
+            usd(similar["highest_price"])
+        )
+
+        similar_df = pd.DataFrame(listings)
+
+        display_columns = [
+            "year",
+            "make",
+            "model",
+            "trim_clean",
+            "drivetrain_clean",
+            "mileage_miles",
+            "price_usd"
+        ]
+
+        available_columns = [
+            col for col in display_columns
+            if col in similar_df.columns
+        ]
+
+        similar_df = similar_df[available_columns].rename(
+            columns={
+                "year": "Year",
+                "make": "Make",
+                "model": "Model",
+                "trim_clean": "Trim",
+                "drivetrain_clean": "Drivetrain",
+                "mileage_miles": "Mileage (mi)",
+                "price_usd": "Historical Price ($)"
+            }
+        )
+
+        st.dataframe(
+            similar_df,
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+        st.info(
+            "No sufficiently similar historical vehicles were found."
+        )
+
+    # What-If Analysis
+    what_if = result.get("what_if_analysis") or {}
+
+    st.write("")
+    st.markdown(
+        section_head(
+            "car",
+            "What-If Analysis",
+            "Explore how mileage and vehicle age affect the estimated value."
+        ),
+        unsafe_allow_html=True
+    )
+
+    scenarios = what_if.get("scenarios", [])
+
+    if scenarios:
+        st.metric(
+            "Original estimated value",
+            usd(what_if["original_price"])
+        )
+
+        scenario_columns = st.columns(2)
+
+        for index, scenario in enumerate(scenarios):
+            with scenario_columns[index % 2]:
+                price_change = scenario["price_change"]
+
+                if price_change > 0:
+                    change_text = f"+{usd(price_change)}"
+                elif price_change < 0:
+                    change_text = f"-{usd(abs(price_change))}"
+                else:
+                    change_text = usd(0)
+
+                st.markdown(
+                    f"""
+                    <div class="vehicle-card">
+                        <div class="muted">
+                            {html.escape(scenario["scenario"])}
+                        </div>
+                        <h2>{usd(scenario["predicted_price"])}</h2>
+                        <div>
+                            Change: <strong>{change_text}</strong>
+                        </div>
+                        <div class="muted">
+                            Estimated range:
+                            {usd(scenario["lower_bound"])}
+                            – {usd(scenario["upper_bound"])}
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
+
+        st.caption(what_if.get("note", ""))
+
+    else:
+        st.info("What-if scenarios are not available for this listing.")
 
     st.write("")
     st.markdown(section_head("list", "Before you buy", "Tick these off as you go."), unsafe_allow_html=True)
