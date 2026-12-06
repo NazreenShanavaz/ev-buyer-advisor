@@ -68,7 +68,8 @@ Listing:
             "model": MODEL_NAME,
             "prompt": prompt,
             "stream": False,
-            "format": "json"
+            "format": "json",
+            "options": {"num_ctx": 2048}
         },
         timeout=120
     )
@@ -162,7 +163,12 @@ Listing:
 
         if not extracted_data.get("trim_clean"):
             extracted_data["trim_clean"] = "Long Range"
+        # Correct Hyundai Kona Electric model/trim separation
+    if make == "hyundai" and "kona electric" in listing_text.lower():
+        extracted_data["model"] = "Kona Electric"
 
+        if re.search(r"\bSEL\b", listing_text, re.IGNORECASE):
+            extracted_data["trim_clean"] = "SEL"
     # Fallback for missing Tesla Model 3 body type
     if not extracted_data.get("body_type"):
         if make == "tesla" and extracted_data.get("model", "").lower() == "model 3":

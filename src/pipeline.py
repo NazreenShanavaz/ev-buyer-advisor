@@ -166,7 +166,10 @@ def evaluate_listing(vehicle_data, asking_price):
         "message": message
     }
 
+
 def evaluate_listing_text(listing_text):
+
+    # 1. Extract vehicle information
     vehicle_data = extract_vehicle_details(listing_text)
 
     asking_price = vehicle_data.get("asking_price_usd")
@@ -176,14 +179,28 @@ def evaluate_listing_text(listing_text):
             "Asking price not found. Please include the listing price."
         )
 
+    # 2. Evaluate asking price
     evaluation = evaluate_listing(vehicle_data, asking_price)
 
+    # 3. Generate SHAP explanation
     explanation = explain_listing(vehicle_data)
+
+    # 4. Find similar historical EV listings
+    similar_cars = find_similar_cars(vehicle_data)
+
+    # 5. Generate what-if analysis
+    what_if_analysis = generate_what_if_analysis(vehicle_data)
+
+    # 6. Generate negotiation strategy
+    negotiation = generate_negotiation_strategy(evaluation)
 
     return {
         "vehicle_details": vehicle_data,
         **evaluation,
-        "explanation": explanation
+        "explanation": explanation,
+        "similar_cars": similar_cars,
+        "what_if_analysis": what_if_analysis,
+        "negotiation": negotiation
     }
 
 def explain_listing(vehicle_data):
@@ -308,3 +325,76 @@ def generate_what_if_analysis(vehicle_data):
             "price changes."
         )
     }
+
+
+
+def find_similar_cars(vehicle_data, top_n=5):
+
+    data_path = BASE_DIR / "data" / "processed" / "ev_model_data_with_trim.parquet"
+    df = pd.read_parquet(data_path)
+
+    make = vehicle_data["make"]
+    model = vehicle_data["model"]
+    year = vehicle_data["year"]
+    mileage = vehicle_data["mileage_miles"]
+
+    trim = vehicle_data.get("trim_clean")
+    drivetrain = vehicle_data.get("drivetrain_clean")
+
+    # Same make and model, nearby year and mileage
+    similar = df[
+        (df["make"].str.lower() == make.lower()) &
+        (df["model"].str.lower() == model.lower()) &
+        (df["year"].between(year - 2, year + 2)) &
+        (df["mileage_miles"].between(
+            max(0, mileage - 20000),
+            mileage + 20000
+        ))
+    ].copy()
+
+    similar = similar.dropna(subset=["price_usd"])
+
+    if similar.empty:
+        return []
+
+    # Calculate differences
+    similar["year_difference"] = (
+        similar["year"] - year
+    ).abs()
+
+    similar["mileage_difference"] = (
+        similar["mileage_miles"] - mileage
+    ).abs()
+
+    # Prioritize matching trim and drivetrain
+    similar["trim_match"] = (
+        similar["trim_clean"].str.lower() == str(trim).lower()
+    )
+
+    similar["drivetrain_match"] = (
+        similar["drivetrain_clean"].str.lower()
+        == str(drivetrain).lower()
+    )
+
+    # Sort exact matches first
+    similar = similar.sort_values(
+        ["trim_match", "drivetrain_match",
+         "year_difference", "mileage_difference"],
+        ascending=[False, False, True, True]
+    )
+
+    columns = [
+        "make", "model", "year", "trim_clean",
+        "drivetrain_clean", "mileage_miles", "price_usd"
+    ]
+
+    selected = similar[columns].head(top_n)
+
+    return {
+        "count": len(selected),
+        "median_price": float(selected["price_usd"].median()),
+        "lowest_price": float(selected["price_usd"].min()),
+        "highest_price": float(selected["price_usd"].max()),
+        "listings": selected.to_dict(orient="records")
+    }
+    
