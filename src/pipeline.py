@@ -2,6 +2,7 @@
 from pathlib import Path
 import joblib
 import pandas as pd
+import math
 from .llm_extract import extract_vehicle_details
 from .explain import explain_price, generate_buyer_explanation
 
@@ -38,13 +39,18 @@ def load_calibration():
     return joblib.load(CALIBRATION_PATH)
 
 
+
+
 def prepare_input(vehicle_data):
-    """Convert vehicle details into model input format."""
+    """
+    Validate vehicle details and convert them
+    into the model input format.
+    """
 
     model = load_model()
-
     required_features = list(model.feature_names_in_)
 
+    # Check required feature keys
     missing_features = [
         feature for feature in required_features
         if feature not in vehicle_data
@@ -55,12 +61,74 @@ def prepare_input(vehicle_data):
             f"Missing vehicle features: {missing_features}"
         )
 
+    # Essential fields
+    essential_fields = [
+        "year",
+        "mileage_miles",
+        "make",
+        "model"
+    ]
+
+    missing_values = []
+
+    for field in essential_fields:
+        value = vehicle_data.get(field)
+
+        if value is None or pd.isna(value) or (
+            isinstance(value, str) and not value.strip()
+        ):
+            missing_values.append(field)
+
+    if missing_values:
+        raise ValueError(
+            "Missing essential vehicle information: "
+            + ", ".join(missing_values)
+            + ". Please provide these details before requesting a valuation."
+        )
+
+    # Work with a copy so the original data is not modified
+    validated_data = vehicle_data.copy()
+
+    # Validate year
+    try:
+        year = float(validated_data["year"])
+    except (TypeError, ValueError):
+        raise ValueError("Vehicle year must be a valid number.")
+
+    if not math.isfinite(year) or not year.is_integer():
+        raise ValueError("Vehicle year must be a valid whole number.")
+
+    current_year = pd.Timestamp.now().year
+
+    if year < 2010 or year > current_year + 1:
+        raise ValueError(
+            f"Vehicle year must be between 2010 and {current_year + 1}."
+        )
+
+    validated_data["year"] = int(year)
+
+    # Validate mileage
+    try:
+        mileage = float(validated_data["mileage_miles"])
+    except (TypeError, ValueError):
+        raise ValueError("Mileage must be a valid number.")
+
+    if not math.isfinite(mileage):
+        raise ValueError("Mileage must be a finite number.")
+
+    if mileage < 0:
+        raise ValueError("Mileage cannot be negative.")
+
+    validated_data["mileage_miles"] = mileage
+
+    # Create model input
     input_df = pd.DataFrame(
-        [vehicle_data],
+        [validated_data],
         columns=required_features
     )
 
     return input_df
+
 
 
 def predict_price(vehicle_data):

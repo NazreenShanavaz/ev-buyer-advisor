@@ -54,3 +54,36 @@ def test_hyundai_cpo_extraction():
     assert result["drivetrain_clean"] == "Front-wheel Drive"
     assert result["body_type"] == "SUV"
     assert result["cpo"] == 1
+
+
+def test_not_cpo_listing():
+    listing = """
+    2023 Hyundai Kona Electric SEL,
+    not CPO, 18,500 miles, FWD electric SUV.
+    """
+
+    result = extract_vehicle_details(listing)
+
+    assert result["cpo"] == 0
+
+
+def test_not_certified_pre_owned_listing():
+    listing = """
+    2023 Hyundai Kona Electric SEL,
+    not certified pre-owned, 18,500 miles.
+    """
+
+    result = extract_vehicle_details(listing)
+
+    assert result["cpo"] == 0
+
+
+def test_no_cpo_listing():
+    listing = """
+    2023 Hyundai Kona Electric SEL,
+    no CPO, 18,500 miles.
+    """
+
+    result = extract_vehicle_details(listing)
+
+    assert result["cpo"] == 0

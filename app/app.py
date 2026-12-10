@@ -416,27 +416,45 @@ def main():
     analyze = col_go.button("Check this listing", type="primary")
     col_example.button("Try an example", on_click=set_example)
 
+
+    
+
     if analyze:
         text = st.session_state.get("listing_text", "").strip()
+
         if not text:
             st.session_state["analysis"] = None
             st.warning("Paste a listing first, or choose Try an example.")
+
         else:
             try:
                 with st.spinner("Reading the listing and estimating a price..."):
                     result = evaluate_listing_text(text)
-                st.session_state["analysis"] = {"result": result, "text": text}
+
+                st.session_state["analysis"] = {
+                    "result": result,
+                    "text": text
+                }
                 st.session_state["run_id"] = st.session_state.get("run_id", 0) + 1
-            except Exception as exc:  # shown to the user, not swallowed
+
+            except ValueError as exc:
                 st.session_state["analysis"] = None
-                st.error("We couldn't analyze that listing. Check that it names the year, make, "
-                         "model and mileage, then try again.")
+                st.warning(f"Please check the listing: {exc}")
+
+            except Exception as exc:
+                st.session_state["analysis"] = None
+                st.error("Something went wrong while analyzing this listing.")
+
                 with st.expander("Technical details"):
                     st.code(str(exc))
 
-    analysis = st.session_state.get("analysis")
-    if analysis:
-        render_report(analysis["result"], analysis["text"])
+        analysis = st.session_state.get("analysis")
+
+        if analysis:
+            render_report(analysis["result"], analysis["text"])
+
+
+
 
     st.markdown(flat(f"""
     <div class="note">{icon("info")}<div>Estimates come from asking prices on Cars.com, not final sale prices. The model

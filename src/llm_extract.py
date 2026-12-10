@@ -138,6 +138,16 @@ Listing:
     # Validate CPO using the original listing
     listing_lower = listing_text.lower()
 
+    # Detect explicit negative CPO statements first
+    not_cpo = bool(
+        re.search(
+            r"\b(?:not|no|non|isn't|is\s+not)\s+"
+            r"(?:a\s+)?(?:cpo|certified\s+pre[- ]owned)\b",
+            listing_lower
+        )
+    )
+
+    # Detect positive CPO statements
     has_cpo = bool(
         re.search(
             r"\bcertified\s+pre[- ]owned\b|\bcpo\b",
@@ -145,7 +155,10 @@ Listing:
         )
     )
 
-    extracted_data["cpo"] = int(has_cpo)
+    if not_cpo:
+        extracted_data["cpo"] = 0
+    else:
+        extracted_data["cpo"] = int(has_cpo)
 
     # Standardize drivetrain values
     drivetrain_mapping = {
