@@ -337,8 +337,8 @@ def price_card_html(predicted, lower, upper, asking, tone):
         <div class="g-fair" style="left:{pos(predicted):.1f}%"><span>Estimate</span></div>
         {ask_marker}
       </div>
-      <div class="muted small">The shaded band is the likely price range. It should contain the
-      true asking price for about {INTERVAL_COVERAGE:.0%} of similar cars.</div>
+      <div class="muted small">In our held-out test data, prediction intervals covered approximately
+90% of observed prices. Individual estimates may fall outside this range.</div>
     </div>
     """)
 
@@ -618,7 +618,22 @@ def render_report(result: dict, listing_text: str):
                     unsafe_allow_html=True
                 )
 
-        st.caption(what_if.get("note", ""))
+                note = what_if.get("note", "")
+
+        if note:
+            st.caption(note)
+
+        if any(
+            scenario["scenario"] == "One year newer"
+            for scenario in scenarios
+        ):
+            st.caption(
+                "Year-based estimates reflect patterns learned from "
+                "historical listings. A newer model year does not "
+                "guarantee this increase in actual resale value. "
+                "Vehicle condition, battery health and market timing "
+                "also affect value."
+            )
 
     else:
         st.info("What-if scenarios are not available for this listing.")
@@ -634,8 +649,8 @@ def render_report(result: dict, listing_text: str):
             f"""
 - **Reading the listing.** An AI model pulls the year, make, model and mileage out of the text.
 - **Estimating the price.** A model trained on thousands of used EV listings predicts a fair asking price.
-- **The likely range.** The range is calibrated on held-out data so it contains the true price
-  about {INTERVAL_COVERAGE:.0%} of the time.
+- **The likely range.** In held-out testing, our prediction intervals covered approximately
+  90% of observed prices. Individual estimates may fall outside this range.
 - **Confidence.** High means a narrow range (under 20% of the price), Medium under 35%, Low above that.
 - **Why this price.** Each factor's amount shows how much it moves the estimate compared with a typical used EV.
 """
