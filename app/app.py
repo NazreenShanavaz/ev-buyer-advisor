@@ -8,6 +8,7 @@ import html
 import re
 import sys
 from pathlib import Path
+from unittest import result
 
 import streamlit as st
 import pandas as pd
@@ -473,7 +474,33 @@ def render_report(result: dict, listing_text: str):
     label, tone, headline = assess(asking, predicted, lower, upper, result.get("verdict"))
     confidence = confidence_label(predicted, lower, upper)
 
-    st.markdown(verdict_html(label, tone, headline, confidence), unsafe_allow_html=True)
+    st.markdown(
+    verdict_html(label, tone, headline, confidence),
+    unsafe_allow_html=True
+    )
+
+    # Vehicle training-support warning
+    support = result.get("vehicle_support") or {}
+    support_status = support.get("status")
+
+    if support_status == "unsupported_manufacturer":
+        st.error(
+            "Limited model reliability: "
+            + support.get("message", "This manufacturer is not represented in the training data.")
+        )
+
+    elif support_status == "unsupported_model":
+        st.warning(
+            "Limited model reliability: "
+            + support.get("message", "This vehicle model has no training examples.")
+        )
+    elif support_status == "unsupported_trim":
+        st.warning("Limited trim reliability: " + support.get("message", "This trim was not represented in the training data."))
+    elif support_status == "very_limited":
+        st.warning(support.get("message"))
+
+    elif support_status == "limited":
+        st.info(support.get("message"))
 
     left, right = st.columns([1.35, 1], gap="medium")
     with left:

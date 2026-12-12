@@ -15,6 +15,7 @@ MODEL_PATH = BASE_DIR / "models" / "ev_price_random_forest.joblib"
 CALIBRATION_PATH = (
     BASE_DIR / "models" / "group_conformal_calibration.joblib"
 )
+SUPPORT_PATH = BASE_DIR / "models" / "vehicle_support_counts.joblib"
 
 
 def load_model():
@@ -38,8 +39,123 @@ def load_calibration():
 
     return joblib.load(CALIBRATION_PATH)
 
+def load_vehicle_support():
+    if not SUPPORT_PATH.exists():
+        raise FileNotFoundError(
+            f"Vehicle support file not found: {SUPPORT_PATH}"
+        )
+
+    return joblib.load(SUPPORT_PATH)
 
 
+def assess_vehicle_support(vehicle_data):
+    support = load_vehicle_support()
+
+    make = str(vehicle_data.get("make", "")).strip()
+    model = str(vehicle_data.get("model", "")).strip()
+    trim = vehicle_data.get("trim_clean")
+
+    # Treat missing or blank trims as unknown
+    if pd.isna(trim) or not str(trim).strip():
+        trim = None
+    else:
+        trim = str(trim).strip()
+
+    # Case-insensitive manufacturer count
+    make_count = next(
+        (
+            count for name, count in support["make_counts"].items()
+            if str(name).lower() == make.lower()
+        ),
+        0
+    )
+
+    # Case-insensitive model count
+    model_count = next(
+        (
+            count for (brand, vehicle_model), count
+            in support["model_counts"].items()
+            if str(brand).lower() == make.lower()
+            and str(vehicle_model).lower() == model.lower()
+        ),
+        0
+    )
+
+    # Case-insensitive trim count
+    trim_count = 0
+
+    if trim is not None:
+        trim_count = next(
+            (
+                count for (brand, vehicle_model, vehicle_trim), count
+                in support["trim_counts"].items()
+                if str(brand).lower() == make.lower()
+                and str(vehicle_model).lower() == model.lower()
+                and str(vehicle_trim).lower() == trim.lower()
+            ),
+            0
+        )
+
+    # Determine support status
+    if make_count == 0:
+        status = "unsupported_manufacturer"
+        message = (
+            f"{make} was not represented in the model's training data. "
+            "The price estimate may be unreliable."
+        )
+
+    elif model_count == 0:
+        status = "unsupported_model"
+        message = (
+            f"{make} {model} was not represented in the training data. "
+            "The price estimate may be unreliable."
+        )
+
+    elif trim is not None and trim_count == 0:
+        status = "unsupported_trim"
+        message = (
+            f"The {make} {model} {trim} trim was not found in the training data. "
+            "The model has examples of this vehicle model, but not this specific trim."
+        )
+
+    else:
+        # Use trim count when available; otherwise use model count
+        relevant_count = trim_count if trim is not None else model_count
+
+        if relevant_count < 10:
+            status = "very_limited"
+            message = (
+                f"Only {relevant_count} training examples support this "
+                "vehicle configuration. Treat the estimate with caution."
+            )
+
+        elif relevant_count < 30:
+            status = "limited"
+            message = (
+                f"This vehicle configuration has {relevant_count} training "
+                "examples. The estimate has limited supporting data."
+            )
+
+        else:
+            status = "supported"
+            if trim is not None:
+                message = (
+                    f"The {make} {model} {trim} trim has "
+                    f"{trim_count} training examples."
+                )
+            else:
+                message = (
+                    f"The {make} {model} model has {model_count} training "
+                    "examples. No specific trim was provided."
+                )
+
+    return {
+        "status": status,
+        "make_training_count": int(make_count),
+        "model_training_count": int(model_count),
+        "trim_training_count": int(trim_count),
+        "message": message
+    }
 
 def prepare_input(vehicle_data):
     """
@@ -239,6 +355,7 @@ def evaluate_listing_text(listing_text):
 
     # 1. Extract vehicle information
     vehicle_data = extract_vehicle_details(listing_text)
+    vehicle_support = assess_vehicle_support(vehicle_data)
 
     asking_price = vehicle_data.get("asking_price_usd")
 
@@ -264,6 +381,7 @@ def evaluate_listing_text(listing_text):
 
     return {
         "vehicle_details": vehicle_data,
+        "vehicle_support": vehicle_support,
         **evaluation,
         "explanation": explanation,
         "similar_cars": similar_cars,
@@ -387,11 +505,12 @@ def generate_what_if_analysis(vehicle_data):
         "original_price": base_price,
         "scenarios": scenarios,
         "note": (
-            "Each scenario changes one vehicle feature while "
-            "keeping all other details constant. These are "
-            "model-based estimates, not guaranteed market "
-            "price changes."
-        )
+            "Each scenario changes one vehicle feature while keeping "
+            "all other details constant. These are model-based estimates, "
+            "not guaranteed market price changes. The Random Forest model "
+            "does not enforce strictly monotonic relationships, so small "
+            "prediction fluctuations may occur between scenarios."
+    )
     }
 
 
